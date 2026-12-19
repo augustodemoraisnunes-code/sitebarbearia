@@ -131,6 +131,9 @@ export default function Footer({
             Estilo · Precisão · Personalidade
           </p>
         </div>
+        <p className="container-site pb-5 text-center text-[0.68rem] text-mist/50">
+          Site demonstrativo. Imagens e depoimentos ilustrativos.
+        </p>
       </div>
     </footer>
   );

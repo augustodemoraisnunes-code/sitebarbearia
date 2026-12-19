@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-guard";
 import { actionError, actionOk } from "@/lib/feedback";
+import { imageURLValidationError } from "@/lib/image-url";
 import {
   addGallery,
   addTestimonial,
@@ -25,6 +26,8 @@ export async function saveGalleryItem(formData: FormData) {
   const is_featured = formData.get("is_featured") === "on";
 
   if (!image_url) actionError(GALLERY_PATH, "Envie ou informe a imagem.");
+  const galleryImageError = imageURLValidationError(image_url);
+  if (galleryImageError) actionError(GALLERY_PATH, `Imagem: ${galleryImageError}`);
   if (!["corte", "ambiente", "barbeiro"].includes(category)) {
     actionError(GALLERY_PATH, "Categoria inválida.");
   }
@@ -64,6 +67,10 @@ export async function saveTestimonial(formData: FormData) {
 
   if (!client_name) actionError(GALLERY_PATH, "Informe o nome do cliente.");
   if (!content) actionError(GALLERY_PATH, "Escreva o comentário.");
+  const testimonialImageError = imageURLValidationError(image_url);
+  if (testimonialImageError) {
+    actionError(GALLERY_PATH, `Imagem do depoimento: ${testimonialImageError}`);
+  }
 
   if (id > 0) {
     await runMutation(() =>

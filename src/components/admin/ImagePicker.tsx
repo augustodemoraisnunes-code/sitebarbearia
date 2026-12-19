@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Upload } from "lucide-react";
+import { imageURLValidationError } from "@/lib/image-url";
 
 type Props = {
   label?: string;
@@ -24,6 +25,15 @@ export default function ImagePicker({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+
+  // Validação do campo de URL: mensagem visível junto ao campo e bloqueio do
+  // envio do formulário (setCustomValidity faz o navegador recusar o submit e
+  // exibir a mesma mensagem, em vez de apenas focar o campo em silêncio).
+  const urlError = imageURLValidationError(url);
+  useEffect(() => {
+    urlRef.current?.setCustomValidity(urlError ?? "");
+  }, [urlError]);
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -93,12 +103,15 @@ export default function ImagePicker({
           />
 
           <input
-            type="url"
+            ref={urlRef}
+            type="text"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://… ou /uploads/arquivo.jpg"
             className="field field-light mt-3 !py-2.5 text-sm"
+            aria-invalid={urlError ? true : undefined}
           />
+          {urlError && <p className="mt-2 text-xs text-red-600">{urlError}</p>}
 
           <p className="mt-2 text-xs text-ink/50">{hint}</p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}

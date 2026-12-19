@@ -29,7 +29,7 @@ export default async function BookingPage({ searchParams }: Props) {
         <SectionHeading
           kicker="Agendamento online"
           title="Seu horário, do seu jeito"
-          subtitle="Poucas etapas, confirmação imediata e nenhum risco de horário duplicado."
+          subtitle="Poucas etapas, envio rápido e nenhum risco de horário duplicado."
         />
 
         <div className="mt-14">

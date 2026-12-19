@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-guard";
 import { actionError, actionOk } from "@/lib/feedback";
 import { hashPassword } from "@/lib/auth";
+import { imageURLValidationError } from "@/lib/image-url";
 import {
   getProfileByEmail,
   setSettings,
@@ -66,6 +67,16 @@ export async function saveWebsiteSettings(formData: FormData) {
   }
   if (!(maxDays >= 1 && maxDays <= 365)) {
     actionError(PATH, "Limite de dias futuros deve estar entre 1 e 365.");
+  }
+
+  const IMAGE_FIELDS = [
+    ["hero_image", "Foto de destaque do hero"],
+    ["about_image", "Retrato do barbeiro"],
+    ["environment_cover", "Foto de capa do ambiente"],
+  ] as const;
+  for (const [key, label] of IMAGE_FIELDS) {
+    const imageError = imageURLValidationError(data[key] ?? "");
+    if (imageError) actionError(PATH, `${label}: ${imageError}`);
   }
 
   const name = String(formData.get("admin_name") ?? "").trim();

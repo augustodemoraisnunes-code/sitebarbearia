@@ -36,6 +36,10 @@ export default function PhotoSlot({
           fill
           sizes={sizes}
           priority={priority}
+          // Caminho servido pela rota /api/uploads (Netlify Blobs): o
+          // otimizador do next/image só resolve arquivos estáticos, então
+          // servimos direto, como já é feito para /uploads em produção.
+          unoptimized={src.startsWith("/api/uploads/")}
           className={`object-cover ${zoom ? "transition-transform duration-[900ms] ease-out group-hover:scale-[1.06]" : ""}`}
         />
       ) : (

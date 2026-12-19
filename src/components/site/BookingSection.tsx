@@ -14,7 +14,7 @@ export default function BookingSection() {
         <SectionHeading
           kicker="Agendamento online"
           title="Reserve seu horário"
-          subtitle="Escolha o serviço, a data e o horário. A reserva é confirmada na hora, sem espera e sem ligação."
+          subtitle="Escolha o serviço, a data e o horário. Você envia o pedido em poucos cliques e a barbearia confirma pelo WhatsApp."
         />
 
         <Reveal className="mt-14">

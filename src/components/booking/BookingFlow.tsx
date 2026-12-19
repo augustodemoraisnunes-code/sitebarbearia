@@ -235,11 +235,12 @@ export default function BookingFlow({ services, initialServiceId, settings }: Pr
             <CheckCircle2 size={32} className="text-bronze" />
           </span>
           <h3 className="serif-title mt-6 text-2xl text-white md:text-3xl">
-            Agendamento confirmado!
+            Pedido de agendamento enviado!
           </h3>
           <p className="mt-3 text-sm leading-relaxed text-mist/85">
-            Sua reserva foi registrada. Guarde os dados abaixo — você também
-            pode reagendar ou cancelar pelo WhatsApp.
+            Sua reserva foi registrada e está aguardando a confirmação da
+            barbearia pelo WhatsApp. Guarde os dados abaixo — por lá você também
+            pode reagendar ou cancelar.
           </p>
 
           <dl className="mt-8 divide-y divide-white/8 rounded-lg border border-white/10 bg-ink/60 text-left">

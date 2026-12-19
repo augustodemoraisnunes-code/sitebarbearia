@@ -16,6 +16,11 @@ export default function TestimonialsSection({ testimonials }: Props) {
           subtitle="A confiança de quem já sentou na cadeira."
         />
 
+        <p className="mx-auto mt-4 max-w-2xl text-center text-xs leading-relaxed text-ink/50">
+          Depoimentos ilustrativos desta demonstração. No seu site, entram as
+          avaliações reais dos seus clientes.
+        </p>
+
         {testimonials.length === 0 ? (
           <Reveal className="mx-auto mt-12 max-w-xl rounded-lg border border-dashed border-ink/20 bg-white px-6 py-12 text-center">
             <p className="serif-title text-lg text-ink">
