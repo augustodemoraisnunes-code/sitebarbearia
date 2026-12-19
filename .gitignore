@@ -24,3 +24,6 @@
 
 # manifesto do seed demonstrativo (gerado localmente, fora do banco)
 /demo-seed.manifest.json
+
+# backups do banco de produção baixados pelo seed --blobs
+/backups/

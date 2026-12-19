@@ -377,11 +377,36 @@ export function clearDemoBatch(): { appointments: number; clients: number } {
 /* Manifesto (JSON fora do banco)                                      */
 /* ------------------------------------------------------------------ */
 
+/** Agendamento REAL (não demo) no momento do seed — prova de integridade. */
+export type BaselineAppointment = {
+  id: number;
+  date: string;
+  start: string;
+  end: string;
+  status: string;
+  name: string;
+  phone: string;
+  service: string;
+  price: number;
+  source: string;
+};
+
+/** Estado real anterior ao seed, para a verificação confirmar intacto. */
+export type DemoBaseline = {
+  appointments: BaselineAppointment[];
+  clientCount: number;
+  serviceCount: number;
+};
+
 export type DemoManifest = {
   version: number;
   generatedAt: string;
+  /** Onde o lote foi gravado: banco local em arquivo ou Netlify Blobs. */
+  target: "file" | "blobs";
   range: DemoRange;
   stats: BatchStats;
+  /** Dados reais encontrados ANTES do seed (devem seguir intactos). */
+  baseline: DemoBaseline;
 };
 
 export function writeManifest(m: DemoManifest): void {

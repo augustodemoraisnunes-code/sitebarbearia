@@ -8,7 +8,10 @@
     "start": "next start",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "seed:demo:clear": "tsx scripts/seed-demo.ts --clear",
-    "seed:demo:verify": "tsx scripts/verify-demo.ts"
+    "seed:demo:verify": "tsx scripts/verify-demo.ts",
+    "seed:demo:prod": "tsx scripts/seed-demo.ts --blobs",
+    "seed:demo:clear:prod": "tsx scripts/seed-demo.ts --blobs --clear",
+    "seed:demo:verify:prod": "tsx scripts/verify-demo.ts --blobs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.11",

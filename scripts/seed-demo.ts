@@ -1,13 +1,21 @@
 // Seed demonstrativo removível para os Relatórios do painel.
 //
-//   npm run seed:demo           -> gera o lote (exige ALLOW_DEMO_SEED=true)
-//   npm run seed:demo:clear     -> remove SOMENTE o lote demonstrativo
-//   npm run seed:demo:verify    -> confere banco x manifesto (scripts/verify-demo.ts)
+//   ALLOW_DEMO_SEED=true npm run seed:demo           -> gera o lote no banco LOCAL
+//   npm run seed:demo:clear                          -> remove SOMENTE o lote local
+//   npm run seed:demo:verify                         -> confere banco x manifesto
+//
+// Modo produção (Netlify Blobs — exige NETLIFY_AUTH_TOKEN no ambiente):
+//
+//   ALLOW_DEMO_SEED=true npm run seed:demo:prod          -> baixa o snapshot da
+//       produção, gera o lote por cima (sem tocar nos dados reais) e grava de
+//       volta com trava de ETag — com BACKUP antes de qualquer escrita
+//   npm run seed:demo:clear:prod                         -> remove só o lote da produção
+//   npm run seed:demo:verify:prod                        -> confere a produção
 //
 // Nunca roda sozinho: sem deploy/build/migração/startup, apenas comando manual.
-// Grava somente em banco local em arquivo; gera agendamentos fictícios
-// relativos à data de execução respeitando expediente, pausas, bloqueios,
-// dias fechados e a duração real de cada serviço (sem sobreposição).
+// Gera agendamentos fictícios relativos à data de execução respeitando
+// expediente, pausas, bloqueios, dias fechados e a duração real de cada
+// serviço (sem sobreposição com agendamentos reais).
 import {
   DEMO_CLIENT_NOTES,
   DEMO_APPT_NOTES,
@@ -33,8 +41,19 @@ import {
   removeManifest,
   weightedIndex,
   writeManifest,
+  type BaselineAppointment,
+  type DemoRange,
 } from "./demo/shared";
+import {
+  backupRemoteSnapshot,
+  openProdStore,
+  prepareTempDbPath,
+  readRemoteSnapshot,
+  wantsBlobs,
+  writeRemoteSnapshot,
+} from "./demo/blobs";
 import { getDb } from "@/lib/db";
+import { applySnapshot, dumpSnapshot } from "@/lib/storage/snapshot";
 import { listAppointments } from "@/lib/queries";
 import { daySegments, toMinutes, toHHMM } from "@/lib/booking/availability";
 import type { AppointmentStatus, Service } from "@/lib/types";
@@ -188,25 +207,93 @@ function assignStatuses(
 /* Limpeza (--clear)                                                   */
 /* ------------------------------------------------------------------ */
 
-function runClear(): void {
-  assertLocalFileDb();
-  const { appointments, clients } = clearDemoBatch();
-  removeManifest();
-  console.log("Lote demonstrativo removido.");
+function printClear(
+  appointments: number,
+  clients: number,
+  alvo: string
+): void {
+  console.log(`Lote demonstrativo removido de ${alvo}.`);
   console.log(`  agendamentos apagados: ${appointments}`);
   console.log(`  clientes [DEMO] apagados: ${clients}`);
   console.log("  manifesto removido (se existia).");
   console.log("Dados reais não foram tocados.");
 }
 
+function runClearFile(): void {
+  assertLocalFileDb();
+  const { appointments, clients } = clearDemoBatch();
+  removeManifest();
+  printClear(appointments, clients, "o banco local");
+}
+
+/* ------------------------------------------------------------------ */
+/* Estado real antes do seed (baseline) — prova de integridade         */
+/* ------------------------------------------------------------------ */
+
+function captureBaseline(): {
+  appointments: BaselineAppointment[];
+  clientCount: number;
+  serviceCount: number;
+} {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT * FROM appointments WHERE source <> ? ORDER BY id ASC`
+    )
+    .all(DEMO_SOURCE) as Array<Record<string, unknown>>;
+  const appointments: BaselineAppointment[] = rows.map((r) => ({
+    id: Number(r.id),
+    date: String(r.appointment_date),
+    start: String(r.start_time),
+    end: String(r.end_time),
+    status: String(r.status),
+    name: String(r.client_name_snapshot),
+    phone: String(r.client_phone_snapshot),
+    service: String(r.service_name_snapshot),
+    price: Number(r.service_price_snapshot),
+    source: String(r.source ?? "site"),
+  }));
+  const count = (sql: string): number =>
+    Number((db.prepare(sql).get() as { c: number }).c);
+  return {
+    appointments,
+    clientCount: count("SELECT COUNT(*) c FROM clients WHERE notes NOT LIKE '[DEMO]%'"),
+    serviceCount: count("SELECT COUNT(*) c FROM services"),
+  };
+}
+
+/** Log de confirmação: o que é real e será preservado. */
+function printBaseline(b: ReturnType<typeof captureBaseline>): void {
+  console.log(
+    `Dados reais no banco: ${b.appointments.length} agendamento(s), ` +
+      `${b.clientCount} cliente(s), ${b.serviceCount} serviço(s).`
+  );
+  b.appointments.forEach((a) =>
+    console.log(
+      `  - ${a.date} ${a.start}–${a.end} · ${a.name} · ${a.service} · ${a.status} [${a.source}]`
+    )
+  );
+  console.log(
+    "Esses horários entram na ocupação ANTES da geração: o lote demonstrativo não os sobrepõe."
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Geração                                                             */
 /* ------------------------------------------------------------------ */
 
-function runSeed(): void {
-  assertSeedAllowed();
-  assertLocalFileDb();
+type SeedResult = {
+  stats: ReturnType<typeof computeBatchStats>;
+  range: DemoRange;
+  generatedAt: string;
+};
 
+/**
+ * Gera o lote completo sobre o banco ABERTO no momento (arquivo local ou
+ * banco temporário já carregado com o snapshot da produção).
+ * Não grava manifesto nem faz upload — quem chama decide.
+ */
+function generateBatch(): SeedResult {
   const db = getDb();
   const rngRange = demoRange();
   const rng = makeRng(rngRange.referenceDate);
@@ -385,17 +472,19 @@ function runSeed(): void {
     process.exit(1);
   }
 
-  // 6) Manifesto + resumo.
-  const stats = computeBatchStats(rngRange);
-  writeManifest({
-    version: 1,
-    generatedAt: now.toISOString(),
-    range: rngRange,
-    stats,
-  });
+  return { stats: computeBatchStats(rngRange), range: rngRange, generatedAt: now.toISOString() };
+}
 
+/** Resumo do lote (usado pelo modo arquivo e pelo modo produção). */
+function printSeedSummary(
+  result: SeedResult,
+  alvo: string,
+  baseline: ReturnType<typeof captureBaseline>
+): void {
+  const stats = result.stats;
+  const rngRange = result.range;
   const pct = (n: number) => formatPercent(stats.total ? (n / stats.total) * 100 : 0);
-  console.log("=== Lote demonstrativo gerado ===");
+  console.log(`=== Lote demonstrativo gerado em ${alvo} ===`);
   console.log(
     `Janela: ${rngRange.pastFrom} a ${rngRange.futureTo} (referência ${rngRange.referenceDate})`
   );
@@ -420,8 +509,172 @@ function runSeed(): void {
       `(${stats.growthPct >= 0 ? "+" : ""}${formatPercent(stats.growthPct)})`
   );
   console.log(`Clientes demonstrativos: ${clientIdsCount()}`);
+  console.log(`Dados reais preservados: ${baseline.appointments.length} agendamento(s), ${baseline.clientCount} cliente(s), ${baseline.serviceCount} serviço(s).`);
   console.log(`Manifesto: ${manifestPath()}`);
-  console.log("Remover com: npm run seed:demo:clear");
+  console.log(
+    alvo.includes("produção")
+      ? "Remover com: npm run seed:demo:clear:prod"
+      : "Remover com: npm run seed:demo:clear"
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Modo arquivo (banco local em arquivo)                               */
+/* ------------------------------------------------------------------ */
+
+function runSeedFile(): void {
+  assertSeedAllowed();
+  assertLocalFileDb();
+  const baseline = captureBaseline();
+  const result = generateBatch();
+  writeManifest({
+    version: 1,
+    generatedAt: result.generatedAt,
+    target: "file",
+    range: result.range,
+    stats: result.stats,
+    baseline,
+  });
+  printSeedSummary(result, "o banco local", baseline);
+}
+
+/* ------------------------------------------------------------------ */
+/* Modo produção (Netlify Blobs)                                       */
+/* ------------------------------------------------------------------ */
+
+const MAX_WRITE_ATTEMPTS = 4;
+
+/** Lê o snapshot da produção e aborta se não existir. */
+async function requireRemoteSnapshot(store: Awaited<ReturnType<typeof openProdStore>>) {
+  const remote = await readRemoteSnapshot(store);
+  if (!remote) {
+    console.error(
+      "ERRO: nenhuma chave 'banco-principal' encontrada na store " +
+        "'barbearia-dados' da produção. Nada foi gravado."
+    );
+    process.exit(1);
+  }
+  return remote;
+}
+
+async function runSeedBlobs(): Promise<void> {
+  assertSeedAllowed(); // trava ANTES de qualquer acesso à rede
+  const store = await openProdStore(); // aborta se não houver token
+  const initial = await requireRemoteSnapshot(store);
+
+  // BACKUP antes de qualquer escrita (arquivo local + cópia no Blobs).
+  const backup = await backupRemoteSnapshot(store, initial.data);
+  console.log("Backup do banco de produção salvo ANTES de qualquer escrita:");
+  console.log(`  arquivo local: ${backup.file}`);
+  console.log(`  Netlify Blobs: ${backup.blobKey}`);
+
+  prepareTempDbPath();
+
+  for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+    const remote =
+      attempt === 1 ? initial : (await readRemoteSnapshot(store));
+    if (!remote) {
+      console.error(
+        "ERRO: o snapshot da produção sumiu durante a operação. " +
+          "Nada foi gravado (backup preservado)."
+      );
+      process.exit(1);
+    }
+    // Estado temporário = exatamente o que está na produção agora.
+    applySnapshot(getDb(), remote.data);
+    const baseline = captureBaseline();
+    printBaseline(baseline);
+
+    const result = generateBatch();
+
+    const written = await writeRemoteSnapshot(
+      store,
+      dumpSnapshot(getDb()),
+      remote.etag
+    );
+    if (written) {
+      writeManifest({
+        version: 1,
+        generatedAt: result.generatedAt,
+        target: "blobs",
+        range: result.range,
+        stats: result.stats,
+        baseline,
+      });
+      printSeedSummary(result, "a produção (Netlify Blobs)", baseline);
+      return;
+    }
+    console.log(
+      `Escrita concorrente detectada (tentativa ${attempt}/${MAX_WRITE_ATTEMPTS}): ` +
+        "relendo o estado atual da produção e reexecutando..."
+    );
+  }
+  console.error(
+    `ERRO: não foi possível gravar após ${MAX_WRITE_ATTEMPTS} tentativas ` +
+      "(escrita concorrente na produção). O backup está preservado e " +
+      "nenhum dado parcial foi mantido."
+  );
+  process.exit(1);
+}
+
+async function runClearBlobs(): Promise<void> {
+  const store = await openProdStore();
+  const initial = await readRemoteSnapshot(store);
+  if (!initial) {
+    removeManifest();
+    console.log("Nada a remover: sem snapshot na produção.");
+    return;
+  }
+  const backup = await backupRemoteSnapshot(store, initial.data);
+  console.log("Backup do banco de produção salvo ANTES de qualquer escrita:");
+  console.log(`  arquivo local: ${backup.file}`);
+  console.log(`  Netlify Blobs: ${backup.blobKey}`);
+
+  prepareTempDbPath();
+
+  for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+    const remote = attempt === 1 ? initial : (await readRemoteSnapshot(store));
+    if (!remote) {
+      console.error("ERRO: o snapshot da produção sumiu durante a operação.");
+      process.exit(1);
+    }
+    applySnapshot(getDb(), remote.data);
+    const { appointments, clients } = clearDemoBatch();
+    const written = await writeRemoteSnapshot(
+      store,
+      dumpSnapshot(getDb()),
+      remote.etag
+    );
+    if (written) {
+      removeManifest();
+      printClear(appointments, clients, "a produção");
+      return;
+    }
+    console.log(
+      `Escrita concorrente detectada (tentativa ${attempt}/${MAX_WRITE_ATTEMPTS}): relendo...`
+    );
+  }
+  console.error(
+    `ERRO: não foi possível gravar após ${MAX_WRITE_ATTEMPTS} tentativas. ` +
+      "O backup está preservado."
+  );
+  process.exit(1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Main                                                                */
+/* ------------------------------------------------------------------ */
+
+async function main(): Promise<void> {
+  const clear = process.argv.includes("--clear");
+  if (wantsBlobs()) {
+    if (clear) await runClearBlobs();
+    else await runSeedBlobs();
+  } else if (clear) {
+    runClearFile();
+  } else {
+    runSeedFile();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -460,8 +713,7 @@ function clientIdsCount(): number {
 /* Main                                                                */
 /* ------------------------------------------------------------------ */
 
-if (process.argv.includes("--clear")) {
-  runClear();
-} else {
-  runSeed();
-}
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
