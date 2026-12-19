@@ -21,3 +21,6 @@
 /data
 *.db
 *.db-*
+
+# manifesto do seed demonstrativo (gerado localmente, fora do banco)
+/demo-seed.manifest.json

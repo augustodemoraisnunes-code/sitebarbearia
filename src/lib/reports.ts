@@ -224,6 +224,8 @@ export type ReportData = {
   heatmap: HeatmapData;
   topClients: ClientRank[];
   losses: Appointment[]; // cancelados + faltas, mais recentes primeiro
+  /** Agendamentos do lote demonstrativo (source='demo_seed') no período. */
+  demoCount: number;
 };
 
 const zeroCounts = (): Record<AppointmentStatus, number> => ({
@@ -419,6 +421,9 @@ export function buildReport(period: Period): ReportData {
         b.start_time.localeCompare(a.start_time)
     );
 
+  // ---- Dados demonstrativos (seed manual de apresentação) ----
+  const demoCount = appointments.filter((a) => a.source === "demo_seed").length;
+
   return {
     period,
     total,
@@ -439,6 +444,7 @@ export function buildReport(period: Period): ReportData {
     heatmap,
     topClients,
     losses,
+    demoCount,
   };
 }
 

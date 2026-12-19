@@ -11,6 +11,7 @@ import {
   Minus,
   MessageCircle,
   Receipt,
+  Sparkles,
   TrendingDown,
   UserMinus,
   UserX,
@@ -344,6 +345,14 @@ export default async function ReportsPage({
         : {formatDateBR(resolved.previous.from)} a{" "}
         {formatDateBR(resolved.previous.to)}
       </p>
+
+      {/* Transparência: lote de apresentação presente no período filtrado */}
+      {data.demoCount > 0 && (
+        <p className="mb-6 flex w-fit items-center gap-2 rounded-md border border-bronze/40 bg-bronze/8 px-3.5 py-2 text-[0.66rem] font-semibold text-bronze-deep">
+          <Sparkles size={13} className="shrink-0" />
+          Inclui dados demonstrativos desta apresentação.
+        </p>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">

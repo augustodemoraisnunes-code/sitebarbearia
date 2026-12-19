@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:demo:clear": "tsx scripts/seed-demo.ts --clear",
+    "seed:demo:verify": "tsx scripts/verify-demo.ts"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.11",
@@ -20,6 +23,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.0"
   }
 }
