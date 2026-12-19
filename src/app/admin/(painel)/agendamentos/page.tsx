@@ -209,6 +209,30 @@ export default async function AppointmentsPage({
                         </button>
                       </DangerForm>
                     )}
+                    {(a.status === "pending" || a.status === "confirmed") && (
+                      <DangerForm
+                        action={changeAppointmentStatus}
+                        confirmMessage="Marcar como falta (cliente não compareceu)?"
+                      >
+                        <input type="hidden" name="id" value={a.id} />
+                        <input type="hidden" name="status" value="no_show" />
+                        <button className="rounded-md bg-red-600 px-3 py-2 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-white hover:bg-red-700">
+                          Falta
+                        </button>
+                      </DangerForm>
+                    )}
+                    {a.status !== "cancelled" && a.status !== "completed" && (
+                      <DangerForm
+                        action={changeAppointmentStatus}
+                        confirmMessage="Cancelar este agendamento? O horário será liberado."
+                      >
+                        <input type="hidden" name="id" value={a.id} />
+                        <input type="hidden" name="status" value="cancelled" />
+                        <button className="rounded-md border border-ink/15 px-3 py-2 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink/70 hover:border-red-400 hover:text-red-600">
+                          Cancelar
+                        </button>
+                      </DangerForm>
+                    )}
                     <Link
                       href={`/admin/agendamentos?editar=${a.id}&from=${from}${to ? `&to=${to}` : ""}`}
                       className="flex items-center gap-1.5 rounded-md border border-ink/15 px-3 py-2 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink/70 hover:border-bronze-deep hover:text-bronze-deep"

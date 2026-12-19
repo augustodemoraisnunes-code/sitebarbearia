@@ -6,6 +6,14 @@ export function formatBRL(value: number): string {
   }).format(value);
 }
 
+/** Percentual com uma casa decimal no padrão pt-BR (ex.: 12,5%). */
+export function formatPercent(value: number): string {
+  return `${new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value)}%`;
+}
+
 const WEEKDAYS = [
   "domingo",
   "segunda-feira",

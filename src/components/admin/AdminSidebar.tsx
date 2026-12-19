@@ -15,6 +15,7 @@ import {
   LogOut,
   Scissors,
   Settings,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
@@ -26,6 +27,7 @@ const ITEMS = [
   { href: "/admin/agenda/semana", label: "Agenda semanal", icon: CalendarRange },
   { href: "/admin/calendario", label: "Calendário", icon: LayoutGrid },
   { href: "/admin/agendamentos", label: "Agendamentos", icon: ListChecks },
+  { href: "/admin/relatorios", label: "Relatórios", icon: TrendingUp },
   { href: "/admin/servicos", label: "Serviços", icon: Scissors },
   { href: "/admin/clientes", label: "Clientes", icon: Users },
   { href: "/admin/horarios", label: "Horários e bloqueios", icon: Clock },
