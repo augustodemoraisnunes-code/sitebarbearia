@@ -27,8 +27,14 @@ export default function PhotoSlot({
   placeholderLabel = "Espaço para foto",
   placeholderIcon,
 }: Props) {
+  // Se quem chama já posiciona o slot (absolute/fixed/sticky), NÃO adicionamos
+  // `relative` aqui: no Tailwind v4 `.relative` vence `.absolute` na folha de
+  // estilos e o container colapsava para altura 0 (foto do hero nunca pintava).
+  const positioned = /(?:^|\s)(?:absolute|fixed|sticky)(?:\s|$)/.test(className);
   return (
-    <div className={`relative overflow-hidden bg-charcoal ${className}`}>
+    <div
+      className={`${positioned ? "" : "relative"} overflow-hidden bg-charcoal ${className}`}
+    >
       {src ? (
         <Image
           src={src}

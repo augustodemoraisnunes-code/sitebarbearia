@@ -31,7 +31,11 @@ export default function Hero({
         placeholderLabel="Espaço para foto de destaque"
         placeholderIcon={<Scissors size={40} strokeWidth={1.2} />}
       />
-      <div className="absolute inset-0 bg-[linear-gradient(100deg,rgba(10,10,11,0.96)_0%,rgba(10,10,11,0.82)_38%,rgba(10,10,11,0.45)_100%)]" />
+      <div
+        className="absolute inset-0
+          bg-[linear-gradient(to_top,rgba(10,10,11,0.97)_0%,rgba(10,10,11,0.93)_42%,rgba(10,10,11,0.78)_62%,rgba(10,10,11,0.5)_82%,rgba(10,10,11,0.18)_100%)]
+          md:bg-[linear-gradient(100deg,rgba(10,10,11,0.96)_0%,rgba(10,10,11,0.82)_38%,rgba(10,10,11,0.45)_100%)]"
+      />
       <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-ink to-transparent" />
 
       <div className="container-site relative flex min-h-[92svh] flex-col justify-end pb-16 pt-32 md:pb-20 lg:justify-center lg:pb-24">
