@@ -79,6 +79,7 @@ export async function addBlockAction(formData: FormData) {
   const start = String(formData.get("start_time") ?? "00:00");
   const end = String(formData.get("end_time") ?? "23:59");
   const allDay = formData.get("all_day") === "on";
+  const yearly = formData.get("repeat_yearly") === "on";
   const reason = String(formData.get("reason") ?? "").trim();
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) actionError("/admin/horarios", "Data inválida.");
@@ -89,7 +90,9 @@ export async function addBlockAction(formData: FormData) {
     actionError("/admin/horarios", "O fim do bloqueio deve ser depois do início.");
   }
 
-  await runMutation(() => addBlock({ start_datetime, end_datetime, reason }));
+  await runMutation(() =>
+    addBlock({ start_datetime, end_datetime, reason, repeat_yearly: yearly })
+  );
   revalidatePath("/admin/horarios");
   revalidatePath("/");
   actionOk("/admin/horarios", "Horário bloqueado.");

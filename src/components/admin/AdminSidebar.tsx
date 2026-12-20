@@ -62,10 +62,10 @@ export default function AdminSidebar() {
 
       <ul className="flex-1 overflow-y-auto px-3 pb-4">
         {ITEMS.map((item) => {
-          const active =
-            item.href === "/admin"
-              ? pathname === "/admin"
-              : pathname.startsWith(item.href);
+          // Correspondência EXATA de rota: apenas um item fica destacado
+          // (startsWith acendia "Agenda do dia" também em /admin/agenda/semana
+          // e /admin/agendamentos).
+          const active = pathname === item.href;
           return (
             <li key={item.href}>
               <Link

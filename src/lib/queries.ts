@@ -229,6 +229,14 @@ export function listAppointments(opts: {
   return rows.map(mapAppointment);
 }
 
+/** Total de agendamentos cadastrados (qualquer data/status). */
+export function countAppointments(): number {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS c FROM appointments")
+    .get() as { c: number };
+  return Number(row.c);
+}
+
 export function getAppointment(id: number): Appointment | null {
   const row = getDb()
     .prepare("SELECT * FROM appointments WHERE id = ?")
@@ -434,6 +442,7 @@ function mapBlock(r: Row): BlockedSlot {
     start_datetime: String(r.start_datetime),
     end_datetime: String(r.end_datetime),
     reason: String(r.reason ?? ""),
+    repeat_yearly: Number(r.repeat_yearly ?? 0) === 1,
     created_at: String(r.created_at),
   };
 }
@@ -448,9 +457,15 @@ export function listBlocks(): BlockedSlot[] {
 export function addBlock(data: Omit<BlockedSlot, "id" | "created_at">): BlockedSlot {
   const info = getDb()
     .prepare(
-      "INSERT INTO blocked_slots (start_datetime, end_datetime, reason) VALUES (?, ?, ?)"
+      `INSERT INTO blocked_slots (start_datetime, end_datetime, reason, repeat_yearly)
+       VALUES (?, ?, ?, ?)`
     )
-    .run(data.start_datetime, data.end_datetime, data.reason);
+    .run(
+      data.start_datetime,
+      data.end_datetime,
+      data.reason,
+      data.repeat_yearly ? 1 : 0
+    );
   const row = getDb()
     .prepare("SELECT * FROM blocked_slots WHERE id = ?")
     .get(Number(info.lastInsertRowid)) as Row;

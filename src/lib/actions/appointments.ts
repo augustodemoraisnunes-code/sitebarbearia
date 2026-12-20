@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-guard";
 import { buildAvailabilityParams } from "@/lib/booking";
-import { getAvailableSlots } from "@/lib/booking/availability";
+import { getAvailableSlots, dayBlockReason } from "@/lib/booking/availability";
 import { actionError, actionOk } from "@/lib/feedback";
 import {
   deleteAppointment,
@@ -48,6 +48,15 @@ export async function createManualAppointment(formData: FormData) {
     ).padStart(2, "0")}`;
 
     const params = buildAvailabilityParams(date, service.duration_minutes);
+    const blocked = dayBlockReason(params);
+    if (blocked) {
+      actionError(
+        "/admin/agendamentos",
+        blocked === "Bloqueio"
+          ? "Este dia está bloqueado e não recebe agendamentos."
+          : `Este dia está bloqueado (${blocked}) e não recebe agendamentos.`
+      );
+    }
     const slots = getAvailableSlots(params);
     if (!slots.includes(start)) {
       actionError("/admin/agendamentos", "Horário indisponível para este serviço.");

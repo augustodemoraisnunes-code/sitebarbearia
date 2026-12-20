@@ -65,6 +65,8 @@ export type BlockedSlot = {
   start_datetime: string; // YYYY-MM-DDTHH:MM
   end_datetime: string;
   reason: string;
+  /** Recorrência anual (feriado fixo): casa apenas mês/dia, todo ano. */
+  repeat_yearly: boolean;
   created_at: string;
 };
 

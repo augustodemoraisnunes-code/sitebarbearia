@@ -347,6 +347,7 @@ function generateBatch(): SeedResult {
     start_datetime: String(r.start_datetime),
     end_datetime: String(r.end_datetime),
     reason: String(r.reason ?? ""),
+    repeat_yearly: Number(r.repeat_yearly ?? 0) === 1,
     created_at: String(r.created_at),
   }));
 

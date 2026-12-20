@@ -3,16 +3,10 @@
 import { useEffect, useState } from "react";
 import { CalendarPlus, Loader2 } from "lucide-react";
 import { createManualAppointment } from "@/lib/actions/appointments";
+import { todayISO } from "@/lib/booking/availability";
 import type { Service } from "@/lib/types";
 
 type Props = { services: Service[] };
-
-function todayISO() {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(
-    n.getDate()
-  ).padStart(2, "0")}`;
-}
 
 export default function ManualAppointmentForm({ services }: Props) {
   const [serviceId, setServiceId] = useState<number>(services[0]?.id ?? 0);

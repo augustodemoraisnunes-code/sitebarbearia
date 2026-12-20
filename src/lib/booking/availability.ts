@@ -40,26 +40,97 @@ export type AvailabilityParams = {
   now?: Date;
 };
 
-export function parseDate(date: string): Date {
-  return new Date(`${date}T00:00:00`);
+/* ------------------------------------------------------------------ */
+/* Fuso horário do negócio                                             */
+/*                                                                     */
+/* O relógio do servidor (UTC nas functions da Netlify) NÃO pode       */
+/* decidir "hoje": a antecedência mínima, a virada do dia e o limite    */
+/* de dias futuros seguem America/Sao_Paulo. Todas as telas (site       */
+/* público, dashboard e formulário manual) leem daqui para nunca       */
+/* divergirem.                                                          */
+/* ------------------------------------------------------------------ */
+
+export const BUSINESS_TZ = "America/Sao_Paulo";
+
+const zonedFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** Data (YYYY-MM-DD) e minutos desde 00:00 de `now` em America/Sao_Paulo. */
+export function zonedNow(now: Date = new Date()): {
+  date: string;
+  minutes: number;
+} {
+  const parts = zonedFormatter.formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  // `hour12: false` pode devolver "24" para a meia-noite em alguns ambientes.
+  const hour = Number(get("hour")) % 24;
+  const minute = Number(get("minute"));
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    minutes: hour * 60 + minute,
+  };
 }
 
-export function todayISO(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+/** Data local do negócio (America/Sao_Paulo) para o instante informado. */
+export function todayISO(now: Date = new Date()): string {
+  return zonedNow(now).date;
 }
 
+/** Minutos desde 00:00 no fuso do negócio — base da antecedência mínima. */
+export function nowMinutes(now: Date = new Date()): number {
+  return zonedNow(now).minutes;
+}
+
+/** Dia da semana (0=domingo) de uma data YYYY-MM-DD, independente do fuso. */
+export function weekdayOf(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/** Soma/subtrai dias em aritmética de calendário pura (sem fuso). */
 export function shiftDate(date: string, days: number): string {
-  const d = parseDate(date);
-  d.setDate(d.getDate() + days);
-  return todayISO(d);
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(
+    t.getUTCDate()
+  )}`;
 }
 
 export function hoursForDate(date: string, hours: BusinessHour[]): BusinessHour | null {
-  const weekday = parseDate(date).getDay();
+  const weekday = weekdayOf(date);
   return hours.find((h) => h.weekday === weekday) ?? null;
+}
+
+/** Janela em que um bloqueio cobre a data (null se não cobre). */
+function blockWindowOn(
+  blk: BlockedSlot,
+  date: string
+): Segment | null {
+  const [bsDate, bsTime] = blk.start_datetime.split("T");
+  const [beDate, beTime] = blk.end_datetime.split("T");
+  if (blk.repeat_yearly) {
+    // Recorrência anual (feriado fixo): casa apenas mês e dia.
+    if (bsDate.slice(5) !== date.slice(5)) return null;
+    return {
+      start: toMinutes(bsTime || "00:00"),
+      end: beDate === bsDate ? toMinutes(beTime || "23:59") : 1440,
+    };
+  }
+  if (bsDate > date) return null;
+  if (beDate < date) return null;
+  return {
+    start: bsDate < date ? 0 : toMinutes(bsTime || "00:00"),
+    end: beDate > date ? 1440 : toMinutes(beTime || "00:00"),
+  };
 }
 
 /** Janelas abertas do dia, já descontando pausas e bloqueios. */
@@ -75,8 +146,9 @@ export function daySegments(params: Pick<AvailabilityParams, "date" | "hours" | 
   let segments: Segment[] = [{ start: dayStart, end: dayEnd }];
 
   // Pausas do dia da semana
+  const weekday = weekdayOf(date);
   breaks
-    .filter((b) => b.weekday === parseDate(date).getDay())
+    .filter((b) => b.weekday === weekday)
     .forEach((b) => {
       segments = subtract(segments, {
         start: toMinutes(b.start_time),
@@ -84,22 +156,54 @@ export function daySegments(params: Pick<AvailabilityParams, "date" | "hours" | 
       });
     });
 
-  // Bloqueios manuais (podem cruzar a meia-noite)
-  const weekday = parseDate(date).getDay();
-  void weekday;
+  // Bloqueios manuais/férias (podem cruzar a meia-noite ou ser anuais)
   blocks.forEach((blk) => {
-    const [bsDate, bsTime] = blk.start_datetime.split("T");
-    const [beDate, beTime] = blk.end_datetime.split("T");
-    let start: number;
-    let end: number;
-    if (bsDate > date) return;
-    if (beDate < date) return;
-    start = bsDate < date ? 0 : toMinutes(bsTime || "00:00");
-    end = beDate > date ? 1440 : toMinutes(beTime || "00:00");
-    segments = subtract(segments, { start, end });
+    const window = blockWindowOn(blk, date);
+    if (window) segments = subtract(segments, window);
   });
 
   return segments.filter((s) => s.end > s.start);
+}
+
+/**
+ * Motivo do bloqueio que cobre o expediente inteiro da data, ou null quando
+ * o dia não está bloqueado (fechado normal, pausa parcial etc.).
+ */
+export function dayBlockReason(
+  params: Pick<AvailabilityParams, "date" | "hours" | "breaks" | "blocks">
+): string | null {
+  const hour = hoursForDate(params.date, params.hours);
+  if (!hour || !hour.is_open) return null;
+  if (daySegments(params).length > 0) return null;
+
+  const dayStart = toMinutes(hour.opening_time);
+  const dayEnd = toMinutes(hour.closing_time);
+  const covering = params.blocks.find((blk) => {
+    const w = blockWindowOn(blk, params.date);
+    return w && w.start <= dayStart && w.end >= dayEnd;
+  });
+  return covering ? covering.reason.trim() || "Bloqueio" : "Bloqueio";
+}
+
+/**
+ * Motivo do bloqueio que atinge um horário específico da data, ou null.
+ * Usado pelo painel para sinalizar conflitos com agendamentos já existentes.
+ */
+export function blockReasonFor(
+  date: string,
+  startTime: string,
+  endTime: string,
+  blocks: BlockedSlot[]
+): string | null {
+  const start = toMinutes(startTime);
+  const end = toMinutes(endTime);
+  for (const blk of blocks) {
+    const w = blockWindowOn(blk, date);
+    if (w && w.start < end && start < w.end) {
+      return blk.reason.trim() || "Bloqueio";
+    }
+  }
+  return null;
 }
 
 function subtract(segments: Segment[], cut: Segment): Segment[] {
@@ -134,11 +238,11 @@ export function getAvailableSlots(params: AvailabilityParams): string[] {
   const segments = daySegments(params);
   if (!segments.length || duration <= 0) return [];
 
-  // Horário mais cedo permitido (data de hoje + antecedência mínima)
+  // Horário mais cedo permitido (data de hoje + antecedência mínima),
+  // sempre no fuso do negócio (America/Sao_Paulo).
   let earliest = 0;
   if (date === today) {
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    earliest = nowMin + minNotice;
+    earliest = nowMinutes(now) + minNotice;
   }
 
   const busy = (appointments ?? [])

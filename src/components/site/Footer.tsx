@@ -66,7 +66,7 @@ export default function Footer({
             Serviços
           </h3>
           <ul className="mt-5 flex flex-col gap-3">
-            {services.slice(0, 6).map((s) => (
+            {services.map((s) => (
               <li key={s.id}>
                 <Link
                   href={`/agendamento?servico=${s.id}`}

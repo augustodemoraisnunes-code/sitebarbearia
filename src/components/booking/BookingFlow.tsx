@@ -57,19 +57,12 @@ function maskPhone(value: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-function todayISO(): string {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(
-    n.getDate()
-  ).padStart(2, "0")}`;
-}
+// Data no fuso do negócio (America/Sao_Paulo), igual ao backend: o limite
+// inferior/superior do calendário nunca diverge da API de disponibilidade.
+import { shiftDate, todayISO } from "@/lib/booking/availability";
 
 function maxDateISO(daysAhead: number): string {
-  const n = new Date();
-  n.setDate(n.getDate() + daysAhead);
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(
-    n.getDate()
-  ).padStart(2, "0")}`;
+  return shiftDate(todayISO(), daysAhead);
 }
 
 export default function BookingFlow({ services, initialServiceId, settings }: Props) {

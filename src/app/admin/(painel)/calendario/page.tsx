@@ -150,7 +150,12 @@ export default async function AdminCalendarPage({
                 </span>
                 <span className="mt-auto text-[0.62rem] font-semibold">
                   {closed ? (
-                    <span className="uppercase tracking-wide text-ink/35">Fechado</span>
+                    <span
+                      className="truncate uppercase tracking-wide text-ink/35"
+                      title="Fechado"
+                    >
+                      Fech.
+                    </span>
                   ) : busy > 0 ? (
                     <>
                       {busy} agend.

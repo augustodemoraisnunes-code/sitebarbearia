@@ -21,7 +21,7 @@
 // suspensas para não sobrescrever dados remotos com uma cópia local incompleta,
 // e a recuperação acontece automaticamente na tentativa seguinte. Nenhuma
 // falha do Blobs é propagada para a renderização de páginas.
-import { getDb, isCloudPersistence } from "@/lib/db";
+import { getDb, isCloudPersistence, ensureHolidayBlocks } from "@/lib/db";
 import { applySnapshot, dumpSnapshot, type DatabaseSnapshot } from "@/lib/storage/snapshot";
 import { getDatabaseStore, DATABASE_KEY } from "@/lib/storage/blobs";
 
@@ -144,6 +144,9 @@ async function refreshLocked(force: boolean): Promise<void> {
       );
       if (entry && entry.data) {
         applySnapshot(db, entry.data as DatabaseSnapshot);
+        // O snapshot substituiu as tabelas: recria os feriados padrão se o
+        // dono ainda não tiver removido/liberado (chave de settings).
+        ensureHolidayBlocks(db);
         s.etag = entry.etag ?? null;
       }
       // Sem snapshot (primeira execução): mantém o seed padrão.
@@ -192,6 +195,7 @@ async function refreshLocked(force: boolean): Promise<void> {
       return;
     }
     applySnapshot(db, entry.data as DatabaseSnapshot);
+    ensureHolidayBlocks(db);
     s.etag = entry.etag ?? s.etag;
     s.lastSync = Date.now();
   } catch (err) {

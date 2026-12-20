@@ -297,6 +297,9 @@ export default async function ReportsPage({
 
           <form
             method="get"
+            // `key` força a remontagem ao trocar de preset: os campos
+            // acompanham o período aplicado (não ficam com datas antigas).
+            key={`${resolved.preset}:${resolved.current.from}:${resolved.current.to}`}
             className="flex flex-wrap items-end gap-3 border-t border-ink/8 pt-4 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0"
           >
             <input type="hidden" name="preset" value="custom" />

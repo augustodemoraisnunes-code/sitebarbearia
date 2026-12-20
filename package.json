@@ -11,7 +11,8 @@
     "seed:demo:verify": "tsx scripts/verify-demo.ts",
     "seed:demo:prod": "tsx scripts/seed-demo.ts --blobs",
     "seed:demo:clear:prod": "tsx scripts/seed-demo.ts --blobs --clear",
-    "seed:demo:verify:prod": "tsx scripts/verify-demo.ts --blobs"
+    "seed:demo:verify:prod": "tsx scripts/verify-demo.ts --blobs",
+    "test": "node --import tsx --test tests/"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.11",

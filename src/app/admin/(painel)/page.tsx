@@ -12,7 +12,7 @@ import {
 import PageHeader from "@/components/admin/PageHeader";
 import { FlashMessages, getFlash } from "@/components/admin/Flash";
 import { availableSlotsFor } from "@/lib/booking";
-import { todayISO } from "@/lib/booking/availability";
+import { nowMinutes, todayISO } from "@/lib/booking/availability";
 import {
   listAppointments,
   listAppointmentsByDate,
@@ -39,7 +39,9 @@ export default async function DashboardPage({
   const { err, ok } = getFlash(await searchParams);
   const today = todayISO();
   const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  // "Agora" no fuso do negócio (America/Sao_Paulo) — mesmo relógio do
+  // motor de disponibilidade, para o dashboard nunca divergir do site.
+  const nowMin = nowMinutes(now);
 
   const allToday = listAppointments({ from: today, to: today });
   const activeToday = listAppointmentsByDate(today);
@@ -158,6 +160,9 @@ export default async function DashboardPage({
             </p>
             <p className="mt-2 text-[0.65rem] text-ink/45">
               {freeSlots.slice(0, 4).join(" · ") || "sem disponibilidade"}
+            </p>
+            <p className="mt-1 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-ink/40">
+              duração de referência: {minDuration} min
             </p>
           </div>
         </div>

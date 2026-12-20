@@ -242,6 +242,7 @@ function migrate(db: DatabaseSync) {
       start_datetime TEXT NOT NULL,
       end_datetime TEXT NOT NULL,
       reason TEXT NOT NULL DEFAULT '',
+      repeat_yearly INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -271,6 +272,17 @@ function migrate(db: DatabaseSync) {
       value TEXT NOT NULL
     );
   `);
+
+  // Migração leve de bancos existentes: recorrência anual dos bloqueios
+  // (feriados fixos). Bancos novos já nascem com a coluna acima.
+  const blockCols = db
+    .prepare("PRAGMA table_info(blocked_slots)")
+    .all() as Array<{ name: string }>;
+  if (!blockCols.some((c) => c.name === "repeat_yearly")) {
+    db.exec(
+      "ALTER TABLE blocked_slots ADD COLUMN repeat_yearly INTEGER NOT NULL DEFAULT 0"
+    );
+  }
 }
 
 function seed(db: DatabaseSync) {
@@ -372,4 +384,49 @@ function seed(db: DatabaseSync) {
     "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
   );
   Object.entries(defaults).forEach(([k, v]) => insertSetting.run(k, v));
+
+  ensureHolidayBlocks(db);
+}
+
+/* ------------------------------------------------------------------ */
+/* Feriados pré-cadastrados                                           */
+/*                                                                     */
+/* Bloqueios anuais (recurrência por mês/dia) criados uma única vez,   */
+/* guardados pela chave `holiday_blocks_seeded`. São editáveis e       */
+/* removíveis pelo painel (Horários e bloqueios) — se o dono liberar   */
+/* um feriado, ele não é recriado. Chamado na abertura do banco e     */
+/* depois de cada snapshot carregado (produção), onde o conteúdo é     */
+/* substituído integralmente.                                          */
+/* ------------------------------------------------------------------ */
+
+export const DEFAULT_HOLIDAYS: Array<{ date: string; reason: string }> = [
+  { date: "2026-12-25", reason: "Natal" },
+  { date: "2026-01-01", reason: "Ano Novo" },
+];
+
+const HOLIDAY_FLAG_KEY = "holiday_blocks_seeded";
+
+export function ensureHolidayBlocks(db: DatabaseSync): void {
+  try {
+    const flag = db
+      .prepare("SELECT value FROM settings WHERE key = ?")
+      .get(HOLIDAY_FLAG_KEY) as { value: string } | undefined;
+    if (flag) return;
+
+    const insertBlock = db.prepare(
+      `INSERT INTO blocked_slots (start_datetime, end_datetime, reason, repeat_yearly)
+       VALUES (?, ?, ?, 1)`
+    );
+    for (const h of DEFAULT_HOLIDAYS) {
+      insertBlock.run(`${h.date}T00:00`, `${h.date}T23:59`, h.reason);
+    }
+    db.prepare(
+      "INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')"
+    ).run(HOLIDAY_FLAG_KEY);
+  } catch (err) {
+    console.warn(
+      "[barbearia] Falha ao pré-cadastrar feriados:",
+      err instanceof Error ? err.message : err
+    );
+  }
 }

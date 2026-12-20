@@ -205,6 +205,11 @@ export default async function WorkingHoursPage({
                     {b.start_datetime.replace("T", " ").slice(0, 16)} →{" "}
                     {b.end_datetime.replace("T", " ").slice(0, 16)}
                   </span>
+                  {b.repeat_yearly && (
+                    <span className="ml-2 rounded-full bg-bronze/15 px-2 py-0.5 text-[0.56rem] font-bold uppercase tracking-[0.1em] text-bronze-deep">
+                      todo ano
+                    </span>
+                  )}
                   {b.reason && <span className="ml-2 text-ink/55">· {b.reason}</span>}
                 </span>
                 <DangerForm
@@ -257,6 +262,14 @@ export default async function WorkingHoursPage({
                 className="h-4 w-4 accent-[#C6A164]"
               />
               Bloquear o dia inteiro
+            </label>
+            <label className="col-span-2 flex items-center gap-2 text-sm text-ink/70">
+              <input
+                type="checkbox"
+                name="repeat_yearly"
+                className="h-4 w-4 accent-[#C6A164]"
+              />
+              Repetir todo ano (feriado fixo)
             </label>
             <button className="btn btn-ghost-dark col-span-2 !py-2.5">
               <Plus size={14} /> Bloquear período

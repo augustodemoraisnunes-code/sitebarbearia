@@ -9,9 +9,15 @@ import {
   changeAppointmentStatus,
   removeAppointment,
 } from "@/lib/actions/appointments";
-import { getAppointment, listAppointments, listServices } from "@/lib/queries";
-import { formatBRL, formatDateBR, formatPhoneBR } from "@/lib/format";
-import { todayISO } from "@/lib/booking/availability";
+import { getAppointment, listAppointments, listServices, listBlocks, countAppointments } from "@/lib/queries";
+import { formatBRL, formatPhoneBR } from "@/lib/format";
+import { blockReasonFor } from "@/lib/booking/availability";
+import { getBookingConfig } from "@/lib/booking";
+import {
+  resolveAppointmentsFilter,
+  describeFilter,
+  emptyStateMessage,
+} from "@/lib/appointments-view";
 import { APPOINTMENT_STATUS_LABEL, type AppointmentStatus } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -41,18 +47,21 @@ export default async function AppointmentsPage({
   const { err, ok } = getFlash(p);
   const services = listServices(true);
 
-  const from = p.from && /^\d{4}-\d{2}-\d{2}$/.test(p.from) ? p.from : todayISO();
-  const to = p.to && /^\d{4}-\d{2}-\d{2}$/.test(p.to) ? p.to : undefined;
-  const status = p.status && p.status in APPOINTMENT_STATUS_LABEL ? p.status : "";
-  const q = (p.q ?? "").trim().toLowerCase();
+  // Padrão da tela: de HOJE até o fim da janela máxima de agendamento —
+  // os próximos agendamentos aparecem sem preencher "Até" (nada é escondido
+  // dentro do horizonte configurado). Ver src/lib/appointments-view.ts.
+  const filter = resolveAppointmentsFilter(p, {
+    maxDays: getBookingConfig().maxDays,
+  });
 
   let appointments = listAppointments({
-    from,
-    to: to ?? from,
-    status: (status || undefined) as AppointmentStatus | undefined,
+    from: filter.from,
+    to: filter.to ?? undefined,
+    status: (filter.status || undefined) as AppointmentStatus | undefined,
     limit: 300,
   });
-  if (q) {
+  if (filter.q) {
+    const q = filter.q.toLowerCase();
     appointments = appointments.filter(
       (a) =>
         a.client_name_snapshot.toLowerCase().includes(q) ||
@@ -60,6 +69,8 @@ export default async function AppointmentsPage({
         a.service_name_snapshot.toLowerCase().includes(q)
     );
   }
+  const totalRegistered = countAppointments();
+  const blocks = listBlocks();
 
   const editing = p.editar ? getAppointment(Number(p.editar)) : null;
 
@@ -95,7 +106,7 @@ export default async function AppointmentsPage({
             id="f-from"
             type="date"
             name="from"
-            defaultValue={from}
+            defaultValue={filter.from}
             className="field field-light w-auto !py-2.5 text-sm"
           />
         </div>
@@ -107,7 +118,7 @@ export default async function AppointmentsPage({
             id="f-to"
             type="date"
             name="to"
-            defaultValue={to ?? ""}
+            defaultValue={filter.to ?? ""}
             className="field field-light w-auto !py-2.5 text-sm"
           />
         </div>
@@ -118,7 +129,7 @@ export default async function AppointmentsPage({
           <select
             id="f-status"
             name="status"
-            defaultValue={status}
+            defaultValue={filter.status}
             className="field field-light w-auto !py-2.5 text-sm"
           >
             <option value="">Todos</option>
@@ -136,7 +147,7 @@ export default async function AppointmentsPage({
           <input
             id="f-q"
             name="q"
-            defaultValue={p.q ?? ""}
+            defaultValue={filter.q}
             placeholder="Nome ou telefone"
             className="field field-light !py-2.5 text-sm"
           />
@@ -146,15 +157,45 @@ export default async function AppointmentsPage({
         </button>
       </form>
 
+      {/* Filtro aplicado + contagem + caminho de volta ao padrão */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-cream px-4 py-3">
+        <p className="text-xs text-ink/60">
+          <span className="font-semibold text-ink/70">Filtro aplicado:</span>{" "}
+          {describeFilter(filter)} ·{" "}
+          <span className="font-semibold text-ink/70">
+            {appointments.length} registro
+            {appointments.length === 1 ? "" : "s"}
+          </span>
+        </p>
+        <Link
+          href="/admin/agendamentos"
+          className="text-xs font-bold uppercase tracking-[0.1em] text-bronze-deep hover:text-bronze"
+        >
+          Limpar filtros
+        </Link>
+      </div>
+
       {/* Lista */}
       <div className="overflow-hidden rounded-lg border border-ink/8 bg-white">
         {appointments.length === 0 ? (
           <p className="px-6 py-14 text-center text-sm text-ink/55">
-            Nenhum agendamento encontrado para os filtros selecionados.
+            {emptyStateMessage(totalRegistered, appointments.length)}
           </p>
         ) : (
           <ul className="divide-y divide-ink/6">
-            {appointments.map((a) => (
+            {appointments.map((a) => {
+              // Conflito com bloqueio (feriado/folga) para o dono decidir:
+              // nada é apagado ou movido automaticamente.
+              const conflict =
+                a.status === "pending" || a.status === "confirmed"
+                  ? blockReasonFor(
+                      a.appointment_date,
+                      a.start_time,
+                      a.end_time,
+                      blocks
+                    )
+                  : null;
+              return (
               <li key={a.id} className="px-5 py-4">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="flex flex-wrap items-center gap-4">
@@ -163,13 +204,21 @@ export default async function AppointmentsPage({
                       {a.start_time}
                     </span>
                     <span>
-                      <span className="flex items-center gap-2 text-sm font-bold text-ink">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
                         {a.client_name_snapshot}
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[0.56rem] font-bold uppercase tracking-[0.1em] ${STATUS_BADGE[a.status]}`}
                         >
                           {APPOINTMENT_STATUS_LABEL[a.status]}
                         </span>
+                        {conflict && (
+                          <span
+                            className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[0.56rem] font-bold uppercase tracking-[0.1em] text-amber-700"
+                            title="Dia/horário bloqueado no painel — decida se remarca ou cancela. Nada é alterado automaticamente."
+                          >
+                            Conflito: {conflict}
+                          </span>
+                        )}
                       </span>
                       <span className="mt-1 block text-xs text-ink/60">
                         {a.service_name_snapshot} · {a.service_duration_snapshot} min ·{" "}
@@ -234,7 +283,7 @@ export default async function AppointmentsPage({
                       </DangerForm>
                     )}
                     <Link
-                      href={`/admin/agendamentos?editar=${a.id}&from=${from}${to ? `&to=${to}` : ""}`}
+                      href={`/admin/agendamentos?editar=${a.id}&from=${filter.from}${filter.to ? `&to=${filter.to}` : ""}`}
                       className="flex items-center gap-1.5 rounded-md border border-ink/15 px-3 py-2 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink/70 hover:border-bronze-deep hover:text-bronze-deep"
                     >
                       <Pencil size={12} /> Editar
@@ -254,15 +303,14 @@ export default async function AppointmentsPage({
                   </div>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
 
       <p className="mt-4 text-xs text-ink/50">
-        Agendamentos cancelados liberam o horário automaticamente. Mostrando{" "}
-        {appointments.length} registro(s) entre {formatDateBR(from)}{" "}
-        {to ? `e ${formatDateBR(to)}` : ""}.
+        Agendamentos cancelados liberam o horário automaticamente.
       </p>
     </>
   );

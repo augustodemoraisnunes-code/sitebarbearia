@@ -11,6 +11,7 @@ import {
   upsertClient,
 } from "@/lib/queries";
 import {
+  dayBlockReason,
   getAvailableSlots,
   isSlotAvailable,
   type AvailabilityParams,
@@ -101,6 +102,17 @@ export function createBooking(input: CreateBookingInput): Appointment {
   }
 
   const params = buildAvailabilityParams(input.date, service.duration_minutes);
+  // Dia inteiro bloqueado (feriado/folga): recusa com mensagem clara em vez
+  // do genérico "horário indisponível".
+  const blocked = dayBlockReason(params);
+  if (blocked) {
+    throw new BookingError(
+      blocked === "Bloqueio"
+        ? "Este dia está bloqueado e não recebe agendamentos."
+        : `Este dia está bloqueado (${blocked}) e não recebe agendamentos.`,
+      409
+    );
+  }
   const ok = isSlotAvailable({ ...params, start_time: input.start_time });
   if (!ok) {
     throw new BookingError(
